@@ -18,7 +18,12 @@ export function AuthGate({ children, requireAuth = false }: AuthGateProps) {
 
   useEffect(() => {
     // Add console logs for debugging
-    console.log('[AuthGate] Loading:', loading, 'User:', user?.uid, 'Path:', pathname);
+    console.group('[AuthGate] State Update');
+    console.log('Loading:', loading);
+    console.log('User:', user?.uid);
+    console.log('Path:', pathname);
+    console.groupEnd();
+
 
     if (!loading && requireAuth && !user) {
       console.log('[AuthGate] User not found, redirecting to login.');
