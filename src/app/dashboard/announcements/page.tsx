@@ -86,11 +86,11 @@ export default function AnnouncementsPage() {
 
 
   const handleSendTestEmail = async () => {
-    if (!user?.email || !hoaId) {
+    if (!user?.email || !hoaId || !user) {
       toast({ variant: 'destructive', title: 'Error', description: 'Could not send test email. User or HOA not found.' });
       return;
     }
-    const { success, message } = await sendTestAnnouncementEmailFlow({ to: user.email, hoaId });
+    const { success, message } = await sendTestAnnouncementEmailFlow({ to: user.email, hoaId, userId: user.uid });
     if (success) {
       toast({ title: 'Success', description: message });
     } else {
@@ -109,6 +109,10 @@ export default function AnnouncementsPage() {
   };
 
   const togglePin = async (ann: Announcement) => {
+    if (ann.sent) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Cannot modify a sent announcement.'});
+        return;
+    }
     const annRef = doc(db, 'announcements', ann.id);
     try {
         await updateDoc(annRef, { pinned: !ann.pinned });
@@ -168,7 +172,7 @@ export default function AnnouncementsPage() {
                         <TableRow key={ann.id}>
                           <TableCell>
                             {canManage && (
-                                <Button variant="ghost" size="icon" onClick={() => togglePin(ann)} title={ann.pinned ? 'Unpin' : 'Pin'}>
+                                <Button variant="ghost" size="icon" onClick={() => togglePin(ann)} title={ann.pinned ? 'Unpin' : 'Pin'} disabled={ann.sent}>
                                     {ann.pinned ? <PinOff className="h-4 w-4 text-primary" /> : <Pin className="h-4 w-4" />}
                                 </Button>
                             )}

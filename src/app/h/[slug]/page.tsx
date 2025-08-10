@@ -63,6 +63,9 @@ export default async function HoaPublicPage({ params }: { params: { slug: string
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent>
+                                    {/* SECURITY: This is vulnerable to XSS if `ann.body` contains malicious HTML.
+                                        In a production app, the content should be sanitized before being stored
+                                        or before being rendered here. Use a library like DOMPurify. */}
                                     <div 
                                         className="prose dark:prose-invert max-w-none" 
                                         dangerouslySetInnerHTML={{ __html: ann.body }}

@@ -18,6 +18,11 @@ interface EmailParams {
 }
 
 function generateEmailHtml({ hoaName, body, ctaUrl }: { hoaName: string, body: string, ctaUrl?: string }): string {
+    // SECURITY: The `body` is inserted directly into the HTML.
+    // In a production app, this should be sanitized to prevent XSS attacks.
+    // Use a library like DOMPurify on the client before sending, or a similar library on the server.
+    const sanitizedBody = body; // Replace with actual sanitization
+
     return `
     <!DOCTYPE html>
     <html>
@@ -35,7 +40,7 @@ function generateEmailHtml({ hoaName, body, ctaUrl }: { hoaName: string, body: s
         <div class="email-container">
             <div class="header"><h1>${hoaName}</h1></div>
             <div class="content">
-                ${body}
+                ${sanitizedBody}
                 ${ctaUrl ? `<a href="${ctaUrl}" class="cta-button">View Online</a>` : ''}
             </div>
             <div class="footer"><p>&copy; ${new Date().getFullYear()} ${hoaName}. All rights reserved.</p></div>

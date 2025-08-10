@@ -50,6 +50,15 @@ const AnnouncementOutputSchema = z.object({
 });
 export type AnnouncementOutput = z.infer<typeof AnnouncementOutputSchema>;
 
+
+async function canUserManageHoa(userId: string, hoaId: string): Promise<boolean> {
+    const userRef = doc(db, 'users', userId);
+    const userSnap = await userRef.get();
+    if (!userSnap.exists()) return false;
+    const user = userSnap.data() as UserProfile;
+    return user.hoaId === hoaId && (user.role === 'board' || user.role === 'owner');
+}
+
 // Note: This flow is designed for server-side execution.
 // It uses the Firebase Admin SDK and is not intended to be called directly from the client.
 export const createAnnouncementFlow = ai.defineFlow(
@@ -59,14 +68,28 @@ export const createAnnouncementFlow = ai.defineFlow(
     outputSchema: z.string(),
   },
   async (input) => {
+    // Security Check: Verify user has rights to create an announcement for this HOA
+    const canManage = await canUserManageHoa(input.createdBy, input.hoaId);
+    if (!canManage) {
+        throw new Error('User does not have permission to create announcements for this HOA.');
+    }
+
+    let scheduledTimestamp: Timestamp | undefined = undefined;
+    if (input.scheduledAt) {
+        const scheduledDate = new Date(input.scheduledAt);
+        // Security Check: Prevent scheduling in the past
+        if (scheduledDate < new Date()) {
+            throw new Error('Scheduled date cannot be in the past.');
+        }
+        scheduledTimestamp = Timestamp.fromDate(scheduledDate);
+    }
+
     const announcementData: Omit<Announcement, 'id'> = {
       ...input,
       createdAt: Timestamp.now(),
       sent: false,
       attachments: input.attachments || [],
-      scheduledAt: input.scheduledAt
-        ? Timestamp.fromDate(new Date(input.scheduledAt))
-        : undefined,
+      scheduledAt: scheduledTimestamp,
       pinned: input.pinned || false,
     };
     const docRef = await addDoc(collection(db, 'announcements'), announcementData);
@@ -210,14 +233,20 @@ export const processScheduledAnnouncementsFlow = ai.defineFlow(
 const SendTestEmailInputSchema = z.object({
   to: z.string().email(),
   hoaId: z.string(),
+  userId: z.string()
 });
 
 export const sendTestAnnouncementEmailFlow = ai.defineFlow({
     name: 'sendTestAnnouncementEmailFlow',
     inputSchema: SendTestEmailInputSchema,
     outputSchema: z.object({ success: z.boolean(), message: z.string() }),
-}, async ({ to, hoaId }) => {
-
+}, async ({ to, hoaId, userId }) => {
+    // Security Check: Verify user has rights to this HOA
+    const canManage = await canUserManageHoa(userId, hoaId);
+    if (!canManage) {
+        return { success: false, message: 'You do not have permission to send test emails for this HOA.' };
+    }
+    
     const hoaRef = doc(db, 'hoas', hoaId);
     const hoaSnap = await hoaRef.get();
     const hoaData = hoaSnap.exists() ? hoaSnap.data() as HOA : { name: 'Test HOA' };
