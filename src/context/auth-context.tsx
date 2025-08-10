@@ -3,9 +3,12 @@
 import { createContext, useContext, ReactNode, useState, useEffect } from 'react';
 import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, addDoc, collection, Timestamp, serverTimestamp } from 'firebase/firestore';
 import { createSessionCookie, signOut as signOutAction } from '@/app/auth/actions';
 import { useRouter } from 'next/navigation';
+import { getSeatsForPlan } from '@/lib/stripe';
+import { trackEvent } from '@/lib/analytics';
+
 
 interface AuthContextType {
   user: User | null;
@@ -13,7 +16,7 @@ interface AuthContextType {
   role: string | null;
   hoaId: string | null;
   signIn: (email:string, pass:string) => Promise<any>;
-  signUp: (email:string, pass:string, role: string, hoaId: string) => Promise<any>;
+  signUp: (email:string, pass:string, role: string) => Promise<any>;
   signInWithGoogle: () => Promise<any>;
   signOut: () => void;
 }
@@ -37,22 +40,39 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
       setLoading(true);
       if (user) {
         setUser(user);
-        const token = await user.getIdTokenResult();
-        const userRole = token.claims.role || null;
-        const userHoaId = token.claims.hoaId || null;
         
-        // If claims are not on the token, fetch from firestore
-        if(!userRole) {
-            const userDoc = await getDoc(doc(db, 'users', user.uid));
-            if (userDoc.exists()) {
-                const data = userDoc.data();
-                setRole(data.role);
-                setHoaId(data.hoaId);
+        const idTokenResult = await user.getIdTokenResult(true); // Force refresh
+        const userRole = idTokenResult.claims.role || null;
+        let userHoaId = idTokenResult.claims.hoaId || null;
+
+        if (!userHoaId && userRole === 'owner') {
+             // This is a new owner, create an HOA for them.
+            const newHoaRef = await addDoc(collection(db, 'hoas'), {
+                name: `${user.displayName || user.email?.split('@')[0]}'s HOA`,
+                createdAt: serverTimestamp(),
+                createdBy: user.uid,
+                plan: 'starter',
+                seats: getSeatsForPlan('starter'),
+                stripeSubscriptionStatus: 'incomplete',
+            });
+            userHoaId = newHoaRef.id;
+            
+            // Update user's custom claims with the new HOA ID
+            try {
+                 await fetch('/api/auth/set-claims', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ uid: user.uid, claims: { role: 'owner', hoaId: userHoaId } }),
+                });
+
+                await setDoc(doc(db, 'users', user.uid), { hoaId: userHoaId }, { merge: true });
+            } catch (e) {
+                console.error("Could not set claims for new owner", e);
             }
-        } else {
-            setRole(userRole);
-            setHoaId(userHoaId);
         }
+        
+        setRole(userRole);
+        setHoaId(userHoaId);
 
         // Create session cookie
         const idToken = await user.getIdToken();
@@ -72,16 +92,27 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
     return () => unsubscribe();
   }, [serverUser]);
 
-  const signUp = async (email: string, pass: string, role: string, hoaId: string) => {
+  const signUp = async (email: string, pass: string, role: string) => {
     setLoading(true);
     try {
         const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
-        await setDoc(doc(db, "users", userCredential.user.uid), {
-            uid: userCredential.user.uid,
-            email: userCredential.user.email,
+        const user = userCredential.user;
+        await setDoc(doc(db, "users", user.uid), {
+            uid: user.uid,
+            email: user.email,
             role,
-            hoaId,
+            createdAt: serverTimestamp(),
         });
+        
+        // Set custom claims
+        await fetch('/api/auth/set-claims', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uid: user.uid, claims: { role } }),
+        });
+
+        await trackEvent('user_registered', { userId: user.uid, role });
+
         // We'll rely on the onAuthStateChanged listener to set the user state
         return { success: true };
     } catch(error: any) {
@@ -116,20 +147,23 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
         const userDoc = await getDoc(userDocRef);
 
         if (!userDoc.exists()) {
-            // New user, prompt for role/HOA ID or set defaults
-            // For now, we will set a default role and redirect to a profile page to complete setup
-            const defaultRole = "resident";
-            const defaultHoaId = "default-hoa"; // You should have a better way to handle this
+            // New user, default to owner. The onAuthStateChanged logic will create the HOA.
+            const defaultRole = "owner";
             await setDoc(userDocRef, {
                 uid: user.uid,
                 email: user.email,
                 displayName: user.displayName,
                 photoURL: user.photoURL,
                 role: defaultRole,
-                hoaId: defaultHoaId,
+                createdAt: serverTimestamp(),
             });
-            setRole(defaultRole);
-            setHoaId(defaultHoaId);
+            // Set custom claims
+            await fetch('/api/auth/set-claims', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uid: user.uid, claims: { role: defaultRole } }),
+            });
+             await trackEvent('user_registered', { userId: user.uid, role: defaultRole, method: 'google' });
         }
         // onAuthStateChanged will handle the rest
         return { success: true };

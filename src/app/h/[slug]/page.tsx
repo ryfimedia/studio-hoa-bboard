@@ -30,11 +30,14 @@ async function getHoaAndAnnouncements(slug: string): Promise<{ hoa: HOA, announc
     );
     
     const announcementsSnapshot = await getDocs(announcementsQuery);
-    const announcements = announcementsSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        createdAt: doc.data().createdAt.toDate(), // Convert Timestamp to Date
-    })) as Announcement[];
+    const announcements = announcementsSnapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+            id: doc.id,
+            ...data,
+            createdAt: (data.createdAt as Timestamp).toDate(), // Convert Timestamp to Date
+        } as Announcement;
+    });
 
     return { hoa, announcements };
 }

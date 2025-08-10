@@ -99,6 +99,11 @@ export const createAnnouncementFlow = ai.defineFlow(
         userId: input.createdBy, 
         announcementId: docRef.id 
     });
+    
+    // If not scheduled, dispatch immediately.
+    if (!scheduledTimestamp) {
+        await dispatchAnnouncementFlow({ announcementId: docRef.id });
+    }
 
     return docRef.id;
   }
@@ -165,6 +170,7 @@ export const dispatchAnnouncementFlow = ai.defineFlow(
 
         const deliveriesRef = collection(announcementRef, 'deliveries');
         for (const user of recipients) {
+            if (!user.email) continue;
             const deliveryRef = await addDoc(deliveriesRef, { 
                 uid: user.uid,
                 status: 'queued',

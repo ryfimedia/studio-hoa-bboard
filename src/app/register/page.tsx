@@ -7,18 +7,18 @@ import { Label } from '@/components/ui/label';
 import { Building2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { signUpWithEmail } from '@/app/auth/actions';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAuth } from '@/context/auth-context';
 
 export default function RegisterPage() {
   const router = useRouter();
   const { toast } = useToast();
+  const { signUp } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [hoaId, setHoaId] = useState('');
-  const [role, setRole] = useState<'resident' | 'board' | 'owner'>('resident');
+  const [role, setRole] = useState<'resident' | 'owner'>('owner');
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,14 +31,25 @@ export default function RegisterPage() {
       return;
     }
 
-    const result = await signUpWithEmail({ email, password, role, hoaId });
+    // For this simplified flow, we only allow creating new 'owner' accounts.
+    // 'resident' and 'board' members can only join via an invite.
+    if (role !== 'owner') {
+        toast({
+            variant: 'destructive',
+            title: 'Registration Error',
+            description: 'Residents and Board Members must join through an email invitation. Please ask your HOA administrator to invite you.'
+        });
+        return;
+    }
+
+    const result = await signUp(email, password, role);
 
     if (result.success) {
       toast({
         title: 'Registration Successful',
-        description: 'Please log in with your new account.',
+        description: 'Welcome! Your account has been created.',
       });
-      router.push('/login');
+      router.push('/dashboard');
     } else {
       toast({
         variant: 'destructive',
@@ -57,14 +68,10 @@ export default function RegisterPage() {
             <Building2 className="h-10 w-10 text-primary" />
           </div>
           <CardTitle className="text-3xl font-headline">Create an Account</CardTitle>
-          <CardDescription>Join your HOA portal.</CardDescription>
+          <CardDescription>Get started with your own HOA portal.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleRegister} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="hoaId">HOA Name / ID</Label>
-              <Input id="hoaId" type="text" placeholder="e.g., Sunnyvale HOA" required value={hoaId} onChange={(e) => setHoaId(e.target.value)} />
-            </div>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input id="email" type="email" placeholder="m@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -78,15 +85,14 @@ export default function RegisterPage() {
               <Input id="confirm-password" type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
             </div>
             <div className="space-y-2">
-                <Label htmlFor="role">Role</Label>
-                <Select onValueChange={(value: 'resident' | 'board' | 'owner') => setRole(value)} defaultValue={role}>
+                <Label htmlFor="role">I am a...</Label>
+                <Select onValueChange={(value: 'resident' | 'owner') => setRole(value)} defaultValue={role}>
                     <SelectTrigger id="role">
                     <SelectValue placeholder="Select a role" />
                     </SelectTrigger>
                     <SelectContent>
-                    <SelectItem value="resident">Resident</SelectItem>
-                    <SelectItem value="board">Board Member</SelectItem>
-                    <SelectItem value="owner">Account Owner</SelectItem>
+                      <SelectItem value="owner">Community Manager / HOA Owner</SelectItem>
+                      <SelectItem value="resident">Resident / Board Member (joining an existing HOA)</SelectItem>
                     </SelectContent>
                 </Select>
             </div>

@@ -95,6 +95,7 @@ export default function DocumentsPage() {
     //    const storageRef = ref(storage, filePath);
     //    await uploadBytes(storageRef, fileToUpload);
     // 2. Get the file path.
+    // For now, we simulate this and just store metadata in Firestore.
     const mockFilePath = `hoas/${hoaId}/docs/mock-path/${fileToUpload.name}`;
 
 

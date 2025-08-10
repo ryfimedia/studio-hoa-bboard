@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from '@/components/ui/button';
@@ -7,18 +8,21 @@ import { Label } from '@/components/ui/label';
 import { Building2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { signInWithEmail, signInWithGoogle } from '@/app/auth/actions';
+import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/hooks/use-toast';
 
 export default function LoginPage() {
   const router = useRouter();
   const { toast } = useToast();
+  const { signIn, signInWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = await signInWithEmail({ email, password });
+    setIsSubmitting(true);
+    const result = await signIn(email, password);
     if (result.success) {
       router.push('/dashboard');
     } else {
@@ -28,9 +32,11 @@ export default function LoginPage() {
         description: result.error,
       });
     }
+    setIsSubmitting(false);
   };
 
   const handleGoogleSignIn = async () => {
+    setIsSubmitting(true);
     const result = await signInWithGoogle();
      if (result.success) {
       router.push('/dashboard');
@@ -41,6 +47,7 @@ export default function LoginPage() {
         description: result.error,
       });
     }
+    setIsSubmitting(false);
   }
 
   return (
@@ -58,14 +65,14 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" placeholder="m@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input id="email" type="email" placeholder="m@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={isSubmitting} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} disabled={isSubmitting}/>
             </div>
-            <Button type="submit" className="w-full">
-              Sign In
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? 'Signing In...' : 'Sign In'}
             </Button>
           </form>
            <div className="my-4 flex items-center">
@@ -74,7 +81,7 @@ export default function LoginPage() {
             <div className="flex-grow border-t border-muted" />
           </div>
 
-          <Button variant="outline" className="w-full" onClick={handleGoogleSignIn}>
+          <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSubmitting}>
             <svg className="mr-2 h-4 w-4" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 126 23.4 172.9 61.9l-72.2 68.7C297.6 98.4 274.2 88 248 88c-73.2 0-132.3 59.2-132.3 132S174.8 352 248 352c78.8 0 110.7-61.4 114.8-94.2h-114.8V204h214.1c2.1 12.2 3.2 24.9 3.2 37.8z"></path></svg>
             Sign in with Google
           </Button>

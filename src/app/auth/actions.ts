@@ -1,21 +1,18 @@
 'use server';
 
 import { auth, db } from '@/lib/firebase-admin';
-import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { cookies } from 'next/headers';
-import { getAuth as getClientAuth } from "firebase/auth";
-import { app } from '@/lib/firebase';
+import { UserProfile } from '@/lib/types';
 
 
 // This is a simplified example. In a real app, you'd want more robust error handling.
-export async function signUpWithEmail({ email, password, role, hoaId }: { email: string, password: string, role: string, hoaId: string }) {
+export async function signUpWithEmail({ email, password, role }: { email: string, password: string, role: string }) {
   try {
     const userRecord = await auth.createUser({ email, password });
-    await auth.setCustomUserClaims(userRecord.uid, { role, hoaId });
+    await auth.setCustomUserClaims(userRecord.uid, { role });
     await db.collection('users').doc(userRecord.uid).set({
       email,
       role,
-      hoaId,
       uid: userRecord.uid,
     });
     return { success: true };
@@ -24,19 +21,46 @@ export async function signUpWithEmail({ email, password, role, hoaId }: { email:
   }
 }
 
-export async function signInWithEmail({ email, password } : {email:string, password:string}) {
-    // This action would typically involve signInWithEmailAndPassword on the client,
-    // getting the ID token, and sending it here to create a session cookie.
-    // For simplicity, we are returning a mock error.
-    // A full implementation is beyond this example's scope.
-    return { success: false, error: "Email/Password sign-in is handled client-side. This is a placeholder." };
-}
+export async function acceptInvite({ token, uid }: { token: string, uid: string }) {
+    const invitesRef = db.collection('invites');
+    const q = query(invitesRef, where('token', '==', token), where('status', '==', 'pending'));
+    const snapshot = await q.get();
 
-export async function signInWithGoogle() {
-  // This is also a placeholder for a more complex flow.
-  // The client would initiate Google sign-in, get an ID token, and POST it here.
-  // The server would verify the token and create a session cookie.
-  return { success: false, error: "Google sign-in is handled client-side. This is a placeholder." };
+    if (snapshot.empty) {
+        return { success: false, error: 'This invitation is invalid or has already been accepted.' };
+    }
+
+    const inviteDoc = snapshot.docs[0];
+    const invite = inviteDoc.data();
+    
+    if (invite.expiresAt.toDate() < new Date()) {
+        await inviteDoc.ref.update({ status: 'expired' });
+        return { success: false, error: 'This invitation has expired.' };
+    }
+
+    try {
+        // Update user's custom claims
+        await auth.setCustomUserClaims(uid, { role: invite.role, hoaId: invite.hoaId });
+        
+        // Update user document
+        await db.collection('users').doc(uid).set({
+            role: invite.role,
+            hoaId: invite.hoaId
+        }, { merge: true });
+
+        // Update invite status
+        await inviteDoc.ref.update({ status: 'accepted', acceptedAt: Timestamp.now(), acceptedBy: uid });
+        
+        await trackEvent('invite_accepted', {
+            hoaId: invite.hoaId,
+            userId: uid,
+            inviteId: inviteDoc.id,
+        });
+
+        return { success: true, hoaId: invite.hoaId };
+    } catch (error: any) {
+        return { success: false, error: error.message };
+    }
 }
 
 
@@ -63,3 +87,7 @@ export async function getUserFromSession() {
         return null;
     }
 }
+
+
+import { query, where, Timestamp } from 'firebase/firestore';
+import { trackEvent } from '@/lib/analytics';

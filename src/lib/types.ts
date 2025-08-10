@@ -11,6 +11,7 @@ export interface HOA {
   seats: number;
   plan: 'starter' | 'growth' | 'enterprise';
   slug?: string;
+  stripeSubscriptionStatus: 'active' | 'incomplete' | 'canceled' | 'past_due';
 }
 
 export interface UserProfile {
@@ -72,5 +73,3 @@ export interface MaintenanceRequest {
   photos: string[]; // URLs to photos in Firebase Storage
   assignedTo?: string; // uid of a board member
 }
-
-    
