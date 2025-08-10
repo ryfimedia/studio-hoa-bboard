@@ -1,3 +1,4 @@
+
 'use client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +33,7 @@ import { collection, query, where, getDocs, doc, deleteDoc, addDoc, serverTimest
 import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { getSeatsForPlan } from '@/lib/stripe';
+import { trackEvent } from '@/lib/analytics';
 
 interface User {
   id: string;
@@ -111,7 +113,7 @@ export default function UserManagementPage() {
     }, [hoaId]);
 
     const handleInviteUser = async () => {
-        if (!inviteEmail || !hoaId) {
+        if (!inviteEmail || !hoaId || !user) {
             toast({ variant: 'destructive', title: 'Error', description: 'Email is required to send an invitation.' });
             return;
         }
@@ -123,15 +125,22 @@ export default function UserManagementPage() {
 
         try {
             const invitesRef = collection(db, 'invites');
-            // In a real app, you would also send an email with the token.
-            await addDoc(invitesRef, {
+            const docRef = await addDoc(invitesRef, {
                 hoaId,
                 email: inviteEmail,
                 role: inviteRole,
                 status: 'pending',
                 createdAt: serverTimestamp(),
-                token: Math.random().toString(36).substring(2), //
+                token: Math.random().toString(36).substring(2),
                 expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+            });
+
+            await trackEvent('invite_sent', {
+                hoaId,
+                userId: user.uid,
+                inviteId: docRef.id,
+                invitedEmail: inviteEmail,
+                invitedRole: inviteRole,
             });
 
             toast({ title: 'Success', description: `Invitation sent to ${inviteEmail}.` });
@@ -298,5 +307,3 @@ export default function UserManagementPage() {
     </>
   );
 }
-
-    

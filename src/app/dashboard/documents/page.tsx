@@ -26,6 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { trackEvent } from '@/lib/analytics';
 
 type DocumentWithId = Document & { id: string };
 
@@ -98,7 +99,7 @@ export default function DocumentsPage() {
 
 
     try {
-      await addDoc(collection(db, 'documents'), {
+      const docRef = await addDoc(collection(db, 'documents'), {
         hoaId,
         title: docTitle,
         filePath: mockFilePath, // Use the actual path from storage
@@ -108,6 +109,14 @@ export default function DocumentsPage() {
         visibility: docVisibility,
         fileType: fileToUpload.type,
         fileSize: fileToUpload.size,
+      });
+
+      await trackEvent('document_uploaded', {
+          hoaId,
+          userId: user.uid,
+          documentId: docRef.id,
+          fileType: fileToUpload.type,
+          fileSize: fileToUpload.size,
       });
 
       toast({ title: 'Success', description: 'Document uploaded successfully.' });
@@ -284,5 +293,3 @@ export default function DocumentsPage() {
     </>
   );
 }
-
-    

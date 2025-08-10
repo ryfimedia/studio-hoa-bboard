@@ -22,6 +22,7 @@ import {
   UserProfile,
 } from '@/lib/types';
 import { sendEmail } from '@/lib/email';
+import { trackEvent } from '@/lib/analytics';
 
 const CreateAnnouncementInputSchema = z.object({
   hoaId: z.string(),
@@ -69,6 +70,13 @@ export const createAnnouncementFlow = ai.defineFlow(
       pinned: input.pinned || false,
     };
     const docRef = await addDoc(collection(db, 'announcements'), announcementData);
+    
+    await trackEvent('announcement_created', { 
+        hoaId: input.hoaId, 
+        userId: input.createdBy, 
+        announcementId: docRef.id 
+    });
+
     return docRef.id;
   }
 );
@@ -109,6 +117,11 @@ export const dispatchAnnouncementFlow = ai.defineFlow(
              await updateDoc(announcementRef, {
                 sent: true,
                 sentAt: serverTimestamp(),
+            });
+            await trackEvent('announcement_sent', { 
+                hoaId: announcement.hoaId,
+                announcementId: announcementId,
+                audience: 'public'
             });
             return { success: true, message: 'Public announcement posted.' };
         }
@@ -153,6 +166,13 @@ export const dispatchAnnouncementFlow = ai.defineFlow(
         await updateDoc(announcementRef, {
             sent: true,
             sentAt: serverTimestamp(),
+        });
+        
+        await trackEvent('announcement_sent', { 
+            hoaId: announcement.hoaId,
+            announcementId: announcementId,
+            audience: announcement.audience,
+            recipientCount: recipients.length
         });
 
         return { success: true, message: `Announcement dispatched to ${recipients.length} recipients.` };

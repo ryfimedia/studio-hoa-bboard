@@ -16,6 +16,7 @@ import {
   Wrench,
   Mail,
   AlertTriangle,
+  BarChart2,
 } from 'lucide-react';
 
 import {
@@ -46,6 +47,7 @@ const menuItems = [
 
 const adminMenuItems = [
   { href: '/admin/users', label: 'User Management', icon: Users },
+  { href: '/admin/analytics', label: 'Analytics', icon: BarChart2 },
   { href: '/settings/hoa', label: 'HOA Settings', icon: Settings },
 ]
 
