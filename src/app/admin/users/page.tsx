@@ -13,6 +13,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -36,6 +46,8 @@ export default function UserManagementPage() {
     const [users, setUsers] = useState<User[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [openInviteDialog, setOpenInviteDialog] = useState(false);
+    const [openRemoveDialog, setOpenRemoveDialog] = useState(false);
+    const [userToRemove, setUserToRemove] = useState<User | null>(null);
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteRole, setInviteRole] = useState<'resident' | 'board'>('resident');
 
@@ -92,17 +104,14 @@ export default function UserManagementPage() {
                 role: inviteRole,
                 status: 'pending',
                 createdAt: serverTimestamp(),
-                // In a real app, you'd generate a secure unique token
                 token: Math.random().toString(36).substring(2), 
-                // Set an expiration date for the invite
-                expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days from now
+                expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
             });
 
             toast({ title: 'Success', description: `Invitation sent to ${inviteEmail}.` });
             setOpenInviteDialog(false);
             setInviteEmail('');
             setInviteRole('resident');
-            // Optimistically add to UI or refetch
             setUsers(prev => [...prev, {id: 'new-invite', uid: 'new-invite', email: inviteEmail, role: inviteRole, status: 'Invited'}]);
 
         } catch (error) {
@@ -111,17 +120,18 @@ export default function UserManagementPage() {
         }
     };
 
-    const handleRemoveUser = async (userToRemove: User) => {
-        if (!confirm(`Are you sure you want to remove ${userToRemove.email}? This action cannot be undone.`)) {
-            return;
-        }
+    const confirmRemoveUser = (user: User) => {
+        setUserToRemove(user);
+        setOpenRemoveDialog(true);
+    };
+
+    const handleRemoveUser = async () => {
+        if (!userToRemove) return;
 
         try {
             if (userToRemove.status === 'Active') {
-                // Remove from 'users' collection
                 await deleteDoc(doc(db, 'users', userToRemove.uid));
             } else {
-                // Remove from 'invites' collection
                 await deleteDoc(doc(db, 'invites', userToRemove.id));
             }
 
@@ -131,15 +141,18 @@ export default function UserManagementPage() {
         } catch (error) {
              console.error("Error removing user:", error);
             toast({ variant: 'destructive', title: 'Error', description: 'Failed to remove user.' });
+        } finally {
+            setOpenRemoveDialog(false);
+            setUserToRemove(null);
         }
     }
     
     const handleResendInvite = (email: string) => {
-        // In a real app, this would trigger a backend function to send a new email
         toast({ title: 'Invite Resent', description: `A new invitation email has been sent to ${email}.` });
     }
 
   return (
+    <>
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
@@ -228,7 +241,7 @@ export default function UserManagementPage() {
                                 </Button>
                             )}
                              {u.role !== 'owner' && (
-                                <Button variant="ghost" size="icon" className="text-destructive" title="Remove User" onClick={() => handleRemoveUser(u)}>
+                                <Button variant="ghost" size="icon" className="text-destructive" title="Remove User" onClick={() => confirmRemoveUser(u)}>
                                     <Trash2 className="h-4 w-4" />
                                 </Button>
                             )}
@@ -241,5 +254,21 @@ export default function UserManagementPage() {
         </CardContent>
       </Card>
     </div>
+    <AlertDialog open={openRemoveDialog} onOpenChange={setOpenRemoveDialog}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+                This action cannot be undone. This will permanently remove the user
+                and all of their data from the system.
+            </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRemoveUser}>Continue</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
