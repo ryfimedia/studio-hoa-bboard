@@ -23,30 +23,52 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    const result = await signIn(email, password);
-    if (!result.success) {
-      toast({
-        variant: 'destructive',
-        title: 'Login Failed',
-        description: result.error,
-      });
-       setIsSubmitting(false);
+    try {
+      const result = await signIn(email, password);
+      if (result.success) {
+        const next = searchParams.get('next') ?? '/dashboard';
+        router.replace(next);
+      } else {
+        toast({
+          variant: 'destructive',
+          title: 'Login Failed',
+          description: result.error,
+        });
+      }
+    } catch (error: any) {
+        toast({
+          variant: 'destructive',
+          title: 'Login Error',
+          description: error.message || 'An unexpected error occurred.',
+        });
+    } finally {
+        setIsSubmitting(false);
     }
-    // Redirect is handled by AuthProvider
   };
 
   const handleGoogleSignIn = async () => {
     setIsSubmitting(true);
-    const result = await signInWithGoogle();
-    if (!result.success) {
-      toast({
-        variant: 'destructive',
-        title: 'Google Sign-In Failed',
-        description: result.error,
-      });
-       setIsSubmitting(false);
+    try {
+        const result = await signInWithGoogle();
+        if (result.success) {
+            const next = searchParams.get('next') ?? '/dashboard';
+            router.replace(next);
+        } else {
+            toast({
+                variant: 'destructive',
+                title: 'Google Sign-In Failed',
+                description: result.error,
+            });
+        }
+    } catch (error: any) {
+         toast({
+          variant: 'destructive',
+          title: 'Google Sign-In Error',
+          description: error.message || 'An unexpected error occurred.',
+        });
+    } finally {
+        setIsSubmitting(false);
     }
-     // Redirect is handled by AuthProvider
   }
 
   return (

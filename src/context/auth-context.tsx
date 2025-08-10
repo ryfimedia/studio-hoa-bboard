@@ -9,7 +9,7 @@ import { createSessionCookie, signOut as signOutAction } from '@/app/auth/action
 import { getSeatsForPlan } from '@/lib/stripe';
 import { trackEvent } from '@/lib/analytics';
 import { stripe } from '@/lib/stripe';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 
 
 interface AuthContextType {
@@ -30,11 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<string | null>(null);
   const [hoaId, setHoaId] = useState<string | null>(null);
-  const router = useRouter();
-
+  
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-        console.log('[AuthGate] onAuthStateChanged. User:', user?.uid, 'Loading:', loading);
+        console.log('[Auth] onAuthStateChanged triggered. User:', user?.uid);
         setLoading(true);
         if (user) {
             setUser(user);
@@ -43,10 +42,10 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             const userRole = idTokenResult.claims.role || null;
             let userHoaId = idTokenResult.claims.hoaId || null;
 
-            console.log('[AuthGate] Claims found:', { userRole, userHoaId });
+            console.log('[Auth] Claims found:', { userRole, userHoaId });
 
             if (!userHoaId && userRole === 'owner') {
-                console.log('[AuthGate] New owner detected, creating HOA...');
+                console.log('[Auth] New owner detected, creating HOA...');
                 const stripeCustomer = await stripe.customers.create({
                     email: user.email!,
                     name: user.displayName || user.email!,
@@ -87,13 +86,13 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             await signOutAction();
         }
         setLoading(false);
-        console.log('[AuthGate] Auth state processed. Loading now false.');
+        console.log('[Auth] Auth state processed. Loading now false.');
     });
 
     return () => unsubscribe();
   }, []);
 
-  const commonSignInLogic = async (user: User) => {
+  const commonSignInLogic = async (user: User, method: 'google' | 'email' = 'email') => {
     await user.getIdToken(true); // Force refresh claims
     const userDocRef = doc(db, "users", user.uid);
     const userDoc = await getDoc(userDocRef);
@@ -113,8 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ uid: user.uid, claims: { role: defaultRole } }),
         });
-        await trackEvent('user_registered', { userId: user.uid, role: defaultRole, method: 'google' });
-        await user.getIdToken(true);
+        await trackEvent('user_registered', { userId: user.uid, role: defaultRole, method });
+        await user.getIdToken(true); // Final refresh to ensure claims are in sync
     }
   }
 
@@ -136,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             body: JSON.stringify({ uid: user.uid, claims: { role } }),
         });
         await user.getIdToken(true);
-        await trackEvent('user_registered', { userId: user.uid, role });
+        await trackEvent('user_registered', { userId: user.uid, role, method: 'email' });
         return { success: true };
     } catch(error: any) {
         return { success: false, error: error.message };
@@ -147,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
     try {
         await setPersistence(auth, browserLocalPersistence);
         const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-        await commonSignInLogic(userCredential.user);
+        await commonSignInLogic(userCredential.user, 'email');
         return { success: true };
     } catch(error: any) {
         return { success: false, error: error.message };
@@ -159,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
         await setPersistence(auth, browserLocalPersistence);
         const provider = new GoogleAuthProvider();
         const result = await signInWithPopup(auth, provider);
-        await commonSignInLogic(result.user);
+        await commonSignInLogic(result.user, 'google');
         return { success: true };
     } catch (error: any) {
         return { success: false, error: error.message };
