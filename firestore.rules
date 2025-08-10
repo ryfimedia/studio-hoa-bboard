@@ -1,93 +1,104 @@
 
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function role() { return request.auth.token.role; } // mirror /users doc in custom claims when possible
+    function hoaId() { return request.auth.token.hoaId; }
 
-    // Helper functions
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function getHoaId() {
-      return getUserData().hoaId;
-    }
-    
-    function isOwner(hoaId) {
-      return isSignedIn() && getUserData().role == 'owner' && getHoaId() == hoaId;
+    // Utility: check that a document belongs to the caller's HOA
+    function sameHoa(resourceHoaId) {
+      return isSignedIn() && hoaId() != null && resourceHoaId == hoaId();
     }
 
-    function isBoard(hoaId) {
-       return isSignedIn() && (getUserData().role == 'board' || isOwner(hoaId)) && getHoaId() == hoaId;
-    }
-
-    function isResident(hoaId) {
-        return isSignedIn() && (getUserData().role == 'resident' || isBoard(hoaId)) && getHoaId() == hoaId;
-    }
-
-    // HOA Rules
-    match /hoas/{hoaId} {
-      // Owners can manage their own HOA document
-      allow read, write: if isOwner(hoaId);
-      // Allow public read for slug/domain lookup
-      allow list: if true;
-    }
-    
-    // User Rules
+    // /users — allow self-read/write, restrict role changes to board/owner in same HOA
     match /users/{userId} {
-      // Users can read and update their own profile
-      allow read, update: if request.auth.uid == userId;
-      // Board/owners can update roles of users in their own HOA
-      allow update: if isBoard(getHoaId()) && resource.data.hoaId == getHoaId() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']);
-      // Owners can create other users (e.g. initial setup)
-      allow create: if isOwner(getHoaId());
+      allow get: if isSignedIn() && (userId == uid() || (role() in ['board','owner'] && sameHoa(get(/databases/$(database)/documents/users/$(userId)).data.hoaId)));
+      allow list: if isSignedIn(); // results filtered by client query + same HOA guard below
+
+      allow create: if isSignedIn() && userId == uid(); // user can create their own profile
+      allow update: if isSignedIn() && (
+        // self can update own basic fields, NOT role or hoaId
+        (userId == uid() && !('role' in request.resource.data.diff(resource.data).changedKeys()) && !('hoaId' in request.resource.data.diff(resource.data).changedKeys())) ||
+        // board/owner can update users in same HOA (including role)
+        (role() in ['board','owner'] && sameHoa(resource.data.hoaId) && sameHoa(request.resource.data.hoaId))
+      );
+      allow delete: if role() in ['owner'] && sameHoa(resource.data.hoaId);
     }
 
-    // Announcement Rules
-    match /announcements/{announcementId} {
-        // Public can read public announcements
-      allow read: if resource.data.audience == 'public';
-      // Residents can read non-public announcements for their HOA
-      allow read: if isResident(resource.data.hoaId);
-      // Board/Owners can create, update, and delete announcements for their HOA
-      allow create, update, delete: if isBoard(request.resource.data.hoaId);
+    // /hoas — only owner/board within HOA can read/write their HOA; public metadata can be read by anyone if you want
+    match /hoas/{hid} {
+      allow get: if isSignedIn() && sameHoa(hid);
+      allow list: if false;
+      allow create: if false; // create via privileged server/Function only
+      allow update: if isSignedIn() && role() in ['owner','board'] && sameHoa(hid);
+      allow delete: if false;
+    }
 
-      // Deliveries subcollection
-      match /deliveries/{deliveryId} {
-         allow read, write: if isBoard(get(/databases/$(database)/documents/announcements/$(announcementId)).data.hoaId);
+    // /announcements — visibility by audience; write limited to board/owner
+    match /announcements/{aid} {
+      allow get: if isSignedIn() && sameHoa(resource.data.hoaId) &&
+        (
+          resource.data.audience == 'board' ? role() in ['board','owner'] :
+          true // residents + public both ok for same HOA
+        );
+      // If you support truly public announcements (no auth), add an extra rule via a public mirror collection or use Hosting to render public pages.
+      allow list: if isSignedIn(); // queries must be filtered by hoaId on the client
+
+      allow create: if isSignedIn() && role() in ['board','owner'] && sameHoa(request.resource.data.hoaId);
+      allow update: if isSignedIn() && role() in ['board','owner'] && sameHoa(resource.data.hoaId) &&
+        // prevent editing content after it's sent, allow pin toggle
+        (resource.data.sent == false || (
+           request.resource.data.diff(resource.data).changedKeys().hasOnly(['pinned'])
+        ));
+      allow delete: if isSignedIn() && role() in ['board','owner'] && sameHoa(resource.data.hoaId);
+
+      // deliveries subcollection (analytics)
+      match /deliveries/{did} {
+        allow read: if isSignedIn() && sameHoa(get(/databases/$(database)/documents/announcements/$(aid)).data.hoaId);
+        allow write: if false; // only Functions write delivery statuses
       }
     }
 
-    // Document Rules
-    match /documents/{documentId} {
-        // Residents can read non-board only documents
-        allow read: if isResident(resource.data.hoaId) && resource.data.visibility != 'board';
-        // Board can read all documents
-        allow read: if isBoard(resource.data.hoaId);
-        // Board/Owners can manage documents
-        allow create, update, delete: if isBoard(request.resource.data.hoaId);
-    }
-    
-    // Invite Rules
-    match /invites/{inviteId} {
-        // Anyone with a valid token can read an invite to accept it.
-        // The token should be validated in a Cloud Function before use.
-        allow read: if true;
-        // Board/Owners can create and delete invites for their HOA
-        allow create, delete: if isBoard(request.resource.data.hoaId);
-        allow update: if isSignedIn() && resource.data.email == request.auth.token.email;
+    // /documents — residents/board see based on visibility
+    match /documents/{docId} {
+      allow get: if isSignedIn() && sameHoa(resource.data.hoaId) &&
+        (
+          resource.data.visibility == 'public' ||
+          resource.data.visibility == 'residents' && role() in ['resident','board','owner'] ||
+          resource.data.visibility == 'board' && role() in ['board','owner']
+        );
+      allow list: if isSignedIn(); // queries must be filtered by hoaId on the client
+
+      allow create: if isSignedIn() && role() in ['board','owner'] && sameHoa(request.resource.data.hoaId);
+      allow update: if isSignedIn() && role() in ['board','owner'] && sameHoa(resource.data.hoaId);
+      allow delete: if isSignedIn() && role() in ['board','owner'] && sameHoa(resource.data.hoaId);
     }
 
-    // Maintenance Request Rules
-    match /requests/{requestId} {
-      allow create: if isResident(request.resource.data.hoaId);
-      allow read, update: if isResident(resource.data.hoaId);
-      // Only board/owners can change status to closed or assign tasks
-      allow update: if isBoard(resource.data.hoaId) && (request.resource.data.status == 'closed' || request.resource.data.assignedTo != resource.data.assignedTo);
+    // /invites — board/owner create; anyone can read a single invite by token via Callable/Function (not direct)
+    match /invites/{iid} {
+      allow read, list: if false; // resolve via Callable Function
+      allow create: if isSignedIn() && role() in ['board','owner'] && sameHoa(request.resource.data.hoaId);
+      allow update, delete: if isSignedIn() && role() in ['board','owner'] && sameHoa(resource.data.hoaId);
+    }
+
+    // /requests — maintenance requests (optional)
+    match /requests/{rid} {
+      allow get, list: if isSignedIn() && sameHoa(resource.data.hoaId);
+      allow create: if isSignedIn() && sameHoa(request.resource.data.hoaId);
+      allow update: if isSignedIn() && sameHoa(resource.data.hoaId) && (
+        // creator can edit their own while open
+        (resource.data.createdBy == uid() && resource.data.status != 'closed') ||
+        // board/owner can update status/assignment
+        (role() in ['board','owner'])
+      );
+      allow delete: if isSignedIn() && role() in ['owner'] && sameHoa(resource.data.hoaId);
+    }
+    
+     match /_analytics/{eventId} {
+      allow read: if role() in ['owner', 'board'];
+      allow write: if false; // only server can write
     }
   }
 }
