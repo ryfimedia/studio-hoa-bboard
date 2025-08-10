@@ -30,10 +30,11 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<string | null>(null);
   const [hoaId, setHoaId] = useState<string | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
   
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-        console.log('[Auth] onAuthStateChanged triggered. User:', user?.uid);
         setLoading(true);
         if (user) {
             setUser(user);
@@ -42,10 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             const userRole = idTokenResult.claims.role || null;
             let userHoaId = idTokenResult.claims.hoaId || null;
 
-            console.log('[Auth] Claims found:', { userRole, userHoaId });
-
             if (!userHoaId && userRole === 'owner') {
-                console.log('[Auth] New owner detected, creating HOA...');
                 const stripeCustomer = await stripe.customers.create({
                     email: user.email!,
                     name: user.displayName || user.email!,
@@ -69,7 +67,6 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
                     body: JSON.stringify({ uid: user.uid, claims: { role: 'owner', hoaId: userHoaId } }),
                 });
                 await setDoc(doc(db, 'users', user.uid), { hoaId: userHoaId }, { merge: true });
-                // Re-fetch token to get the latest claims in the same session
                 const finalTokenResult = await user.getIdTokenResult(true);
                 setRole(finalTokenResult.claims.role || null);
                 setHoaId(finalTokenResult.claims.hoaId || null);
@@ -79,21 +76,33 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             }
             const idToken = await user.getIdToken();
             await createSessionCookie(idToken);
+            
+            // Redirect logic for authenticated users
+            const isAuthPage = pathname === '/login' || pathname === '/register';
+            if (isAuthPage) {
+                router.replace('/dashboard');
+            }
+
         } else {
             setUser(null);
             setRole(null);
             setHoaId(null);
             await signOutAction();
+
+            // Redirect logic for unauthenticated users
+            const isProtectedPage = pathname.startsWith('/dashboard') || pathname.startsWith('/admin') || pathname.startsWith('/settings');
+            if (isProtectedPage) {
+                router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+            }
         }
         setLoading(false);
-        console.log('[Auth] Auth state processed. Loading now false.');
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [pathname, router]);
 
   const commonSignInLogic = async (user: User, method: 'google' | 'email' = 'email') => {
-    await user.getIdToken(true); // Force refresh claims
+    await user.getIdToken(true);
     const userDocRef = doc(db, "users", user.uid);
     const userDoc = await getDoc(userDocRef);
 
@@ -113,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode; }) {
             body: JSON.stringify({ uid: user.uid, claims: { role: defaultRole } }),
         });
         await trackEvent('user_registered', { userId: user.uid, role: defaultRole, method });
-        await user.getIdToken(true); // Final refresh to ensure claims are in sync
+        await user.getIdToken(true);
     }
   }
 
