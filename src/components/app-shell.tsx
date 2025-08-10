@@ -15,6 +15,7 @@ import {
   Users,
   Wrench,
   Mail,
+  AlertTriangle,
 } from 'lucide-react';
 
 import {
@@ -32,6 +33,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from './ui/button';
 import { useAuth } from '@/context/auth-context';
+import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 const menuItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -57,6 +59,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const canManage = role === 'board' || role === 'owner';
+  const isDevMode = process.env.NODE_ENV !== 'production';
+
 
   return (
     <SidebarProvider>
@@ -129,7 +133,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SidebarTrigger className="md:hidden" />
             <div className='font-headline text-lg'>{hoaId}</div>
         </header>
-        <main className="p-4 md:p-6 lg:p-8">{children}</main>
+        <main className="p-4 md:p-6 lg:p-8">
+            {isDevMode && (
+                <Alert variant="destructive" className="mb-6 bg-yellow-500/10 border-yellow-500/50 text-yellow-700 dark:text-yellow-400 [&>svg]:text-yellow-700 dark:[&>svg]:text-yellow-400">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTitle>Development Mode</AlertTitle>
+                    <AlertDescription>
+                        You are running the application in a development environment.
+                    </AlertDescription>
+                </Alert>
+            )}
+            {children}
+        </main>
       </SidebarInset>
     </SidebarProvider>
   );
