@@ -23,30 +23,28 @@ export default function LoginPage() {
     e.preventDefault();
     setIsSubmitting(true);
     const result = await signIn(email, password);
-    if (result.success) {
-      router.push('/dashboard');
-    } else {
+    if (!result.success) {
       toast({
         variant: 'destructive',
         title: 'Login Failed',
         description: result.error,
       });
     }
+    // The redirect is now handled by the AuthProvider
     setIsSubmitting(false);
   };
 
   const handleGoogleSignIn = async () => {
     setIsSubmitting(true);
     const result = await signInWithGoogle();
-     if (result.success) {
-      router.push('/dashboard');
-    } else {
+     if (!result.success) {
       toast({
         variant: 'destructive',
         title: 'Google Sign-In Failed',
         description: result.error,
       });
     }
+    // The redirect is now handled by the AuthProvider
     setIsSubmitting(false);
   }
 

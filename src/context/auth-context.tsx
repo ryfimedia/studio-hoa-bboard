@@ -6,7 +6,7 @@ import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signInWi
 import { auth, db } from '@/lib/firebase';
 import { doc, getDoc, setDoc, addDoc, collection, Timestamp, serverTimestamp } from 'firebase/firestore';
 import { createSessionCookie, signOut as signOutAction, getUserFromSession } from '@/app/auth/actions';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { getSeatsForPlan } from '@/lib/stripe';
 import { trackEvent } from '@/lib/analytics';
 import { stripe } from '@/lib/stripe';
@@ -35,6 +35,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [role, setRole] = useState<string | null>(null);
   const [hoaId, setHoaId] = useState<string | null>(null);
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -88,6 +89,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
           await createSessionCookie(idToken);
         }
 
+        // Redirect to dashboard if on an auth page
+        if (pathname.startsWith('/login') || pathname.startsWith('/register')) {
+            router.push('/dashboard');
+        }
+
       } else {
         setUser(null);
         setRole(null);
@@ -98,7 +104,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [pathname, router]);
 
   const signUp = async (email: string, pass: string, role: string) => {
     setLoading(true);
@@ -121,7 +127,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         await trackEvent('user_registered', { userId: user.uid, role });
 
-        // We'll rely on the onAuthStateChanged listener to set the user state
+        // We'll rely on the onAuthStateChanged listener to set the user state and redirect
         return { success: true };
     } catch(error: any) {
         return { success: false, error: error.message };
