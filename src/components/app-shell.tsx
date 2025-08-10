@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   MessageCircleQuestion,
+  Settings,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ const menuItems = [
 
 const adminMenuItems = [
   { href: '/admin/users', label: 'User Management', icon: Users },
+  { href: '/settings/hoa', label: 'HOA Settings', icon: Settings },
 ]
 
 export function AppShell({ children }: { children: React.ReactNode }) {

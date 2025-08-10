@@ -28,9 +28,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/auth-context';
-import { collection, query, where, getDocs, doc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, deleteDoc, addDoc, serverTimestamp, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
+import { getSeatsForPlan } from '@/lib/stripe';
 
 interface User {
   id: string;
@@ -50,49 +51,73 @@ export default function UserManagementPage() {
     const [userToRemove, setUserToRemove] = useState<User | null>(null);
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteRole, setInviteRole] = useState<'resident' | 'board'>('resident');
+    const [seatLimit, setSeatLimit] = useState(Infinity);
+    const [canInvite, setCanInvite] = useState(false);
 
     useEffect(() => {
-        const fetchUsers = async () => {
-            if (!hoaId) return;
-            setIsLoading(true);
-            try {
-                // Fetch registered users
-                const usersQuery = query(collection(db, 'users'), where('hoaId', '==', hoaId));
-                const usersSnapshot = await getDocs(usersQuery);
-                const fetchedUsers: User[] = usersSnapshot.docs.map(doc => ({
-                    id: doc.id,
-                    uid: doc.data().uid,
-                    email: doc.data().email,
-                    role: doc.data().role,
-                    status: 'Active',
-                }));
-
-                // Fetch invited users
-                const invitesQuery = query(collection(db, 'invites'), where('hoaId', '==', hoaId), where('status', '==', 'pending'));
-                const invitesSnapshot = await getDocs(invitesQuery);
-                const invitedUsers: User[] = invitesSnapshot.docs.map(doc => ({
-                    id: doc.id,
-                    uid: doc.id, // placeholder
-                    email: doc.data().email,
-                    role: doc.data().role,
-                    status: 'Invited',
-                }));
-
-                // Combine and set users
-                setUsers([...fetchedUsers, ...invitedUsers]);
-            } catch (error) {
-                console.error("Error fetching users:", error);
-                toast({ variant: 'destructive', title: 'Error', description: 'Failed to fetch user data.' });
+        if (!hoaId) return;
+        const hoaRef = doc(db, 'hoas', hoaId);
+        const unsubscribe = onSnapshot(hoaRef, (docSnap) => {
+            if (docSnap.exists()) {
+                const plan = docSnap.data().plan || 'starter';
+                const limit = getSeatsForPlan(plan);
+                setSeatLimit(limit);
             }
-            setIsLoading(false);
-        };
+        });
+        return () => unsubscribe();
+    }, [hoaId]);
 
-        fetchUsers();
+    useEffect(() => {
+        setCanInvite(users.length < seatLimit);
+    }, [users, seatLimit])
+
+    useEffect(() => {
+        if (!hoaId) return;
+        
+        setIsLoading(true);
+
+        const usersQuery = query(collection(db, 'users'), where('hoaId', '==', hoaId));
+        const invitesQuery = query(collection(db, 'invites'), where('hoaId', '==', hoaId), where('status', '==', 'pending'));
+
+        const unSubUsers = onSnapshot(usersQuery, (snapshot) => {
+             const fetchedUsers: User[] = snapshot.docs.map(doc => ({
+                id: doc.id,
+                uid: doc.data().uid,
+                email: doc.data().email,
+                role: doc.data().role,
+                status: 'Active',
+            }));
+            setUsers(currentUsers => [...fetchedUsers, ...currentUsers.filter(u => u.status === 'Invited')]);
+            setIsLoading(false);
+        });
+
+        const unSubInvites = onSnapshot(invitesQuery, (snapshot) => {
+            const invitedUsers: User[] = snapshot.docs.map(doc => ({
+                id: doc.id,
+                uid: doc.id, // placeholder
+                email: doc.data().email,
+                role: doc.data().role,
+                status: 'Invited',
+            }));
+            setUsers(currentUsers => [...invitedUsers, ...currentUsers.filter(u => u.status === 'Active')]);
+            setIsLoading(false);
+        });
+
+
+        return () => {
+            unSubUsers();
+            unSubInvites();
+        }
     }, [hoaId, toast]);
 
     const handleInviteUser = async () => {
         if (!inviteEmail || !hoaId) {
             toast({ variant: 'destructive', title: 'Error', description: 'Email is required to send an invitation.' });
+            return;
+        }
+        
+        if (!canInvite) {
+            toast({ variant: 'destructive', title: 'Seat Limit Reached', description: 'Please upgrade your plan to invite more users.' });
             return;
         }
 
@@ -112,7 +137,6 @@ export default function UserManagementPage() {
             setOpenInviteDialog(false);
             setInviteEmail('');
             setInviteRole('resident');
-            setUsers(prev => [...prev, {id: 'new-invite', uid: 'new-invite', email: inviteEmail, role: inviteRole, status: 'Invited'}]);
 
         } catch (error) {
             console.error("Error sending invite:", error);
@@ -135,7 +159,6 @@ export default function UserManagementPage() {
                 await deleteDoc(doc(db, 'invites', userToRemove.id));
             }
 
-            setUsers(users.filter(u => u.id !== userToRemove.id));
             toast({ title: 'Success', description: `${userToRemove.email} has been removed.` });
 
         } catch (error) {
@@ -157,11 +180,11 @@ export default function UserManagementPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold font-headline">User Management</h1>
-          <p className="text-muted-foreground">Invite, edit, and manage user roles and access.</p>
+          <p className="text-muted-foreground">Invite, edit, and manage user roles and access. {users.length} / {isFinite(seatLimit) ? seatLimit : 'Unlimited'} users.</p>
         </div>
         <Dialog open={openInviteDialog} onOpenChange={setOpenInviteDialog}>
             <DialogTrigger asChild>
-                <Button>
+                <Button disabled={!canInvite}>
                     <PlusCircle className="mr-2 h-4 w-4" />
                     Invite User
                 </Button>
