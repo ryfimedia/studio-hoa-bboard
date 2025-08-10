@@ -5,7 +5,7 @@ import { createContext, useContext, ReactNode, useState, useEffect } from 'react
 import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, getIdTokenResult } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { doc, getDoc, setDoc, addDoc, collection, Timestamp, serverTimestamp } from 'firebase/firestore';
-import { createSessionCookie, signOut as signOutAction } from '@/app/auth/actions';
+import { createSessionCookie, signOut as signOutAction, getUserFromSession } from '@/app/auth/actions';
 import { useRouter } from 'next/navigation';
 import { getSeatsForPlan } from '@/lib/stripe';
 import { trackEvent } from '@/lib/analytics';
@@ -27,10 +27,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 interface AuthProviderProps {
   children: ReactNode;
-  user: any; // Type from server-side session
 }
 
-export function AuthProvider({ children, user: serverUser }: AuthProviderProps) {
+export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<string | null>(null);
@@ -93,15 +92,13 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
         setUser(null);
         setRole(null);
         setHoaId(null);
-        if (serverUser) {
-           signOutAction();
-        }
+        await signOutAction();
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [serverUser]);
+  }, []);
 
   const signUp = async (email: string, pass: string, role: string) => {
     setLoading(true);
