@@ -1,3 +1,4 @@
+
 import type { Metadata } from 'next';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import './globals.css';
@@ -29,7 +30,7 @@ export default function RootLayout({
       </head>
       <body className={`font-body ${inter.variable} ${spaceGrotesk.variable} antialiased`}>
         <AuthProvider>
-            {children}
+          {children}
         </AuthProvider>
         <Toaster />
       </body>

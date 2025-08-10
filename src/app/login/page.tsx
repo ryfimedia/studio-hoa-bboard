@@ -6,13 +6,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Building2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/hooks/use-toast';
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const { signIn, signInWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
@@ -23,29 +24,33 @@ export default function LoginPage() {
     e.preventDefault();
     setIsSubmitting(true);
     const result = await signIn(email, password);
-    if (!result.success) {
+    if (result.success) {
+        const next = searchParams.get('next') ?? '/dashboard';
+        router.replace(next);
+    } else {
       toast({
         variant: 'destructive',
         title: 'Login Failed',
         description: result.error,
       });
+       setIsSubmitting(false);
     }
-    // The redirect is now handled by the AuthProvider
-    setIsSubmitting(false);
   };
 
   const handleGoogleSignIn = async () => {
     setIsSubmitting(true);
     const result = await signInWithGoogle();
-     if (!result.success) {
+     if (result.success) {
+        const next = searchParams.get('next') ?? '/dashboard';
+        router.replace(next);
+    } else {
       toast({
         variant: 'destructive',
         title: 'Google Sign-In Failed',
         description: result.error,
       });
+       setIsSubmitting(false);
     }
-    // The redirect is now handled by the AuthProvider
-    setIsSubmitting(false);
   }
 
   return (
