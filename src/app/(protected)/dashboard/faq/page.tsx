@@ -1,72 +1,88 @@
 
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
-import { Input } from '@/components/ui/input';
-import { Search } from 'lucide-react';
+'use client';
 
-const faqs = [
-  {
-    question: 'How do I pay my HOA fees?',
-    answer:
-      'You can pay your HOA fees online through the resident portal, by mail, or by setting up automatic bank drafts. Please refer to the "Payments" section for more details and instructions.',
-  },
-  {
-    question: 'What are the pool hours?',
-    answer:
-      'The community pool is open from 9:00 AM to 8:00 PM, Tuesday through Sunday. It is closed on Mondays for maintenance. Hours may vary during holidays.',
-  },
-  {
-    question: 'How can I report a maintenance issue?',
-    answer:
-      'To report a maintenance issue, please use the "Maintenance Requests" form in the resident portal. Provide a detailed description and location of the issue. You can also attach photos.',
-  },
-  {
-    question: 'Can I make changes to the exterior of my home?',
-    answer:
-      'All exterior modifications, including painting, landscaping, and structural changes, require approval from the Architectural Review Committee (ARC). Please submit an ARC request form before starting any work.',
-  },
-  {
-    question: 'What is the policy on trash and recycling bins?',
-    answer:
-      'Trash and recycling bins should be stored out of public view except on collection days. Bins may be placed at the curb no earlier than 6:00 PM the evening before collection and must be retrieved by 8:00 PM on collection day.',
-  },
-];
+import { useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Search, Sparkles, Loader2 } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useAuth } from '@/context/auth-context';
+import { useToast } from '@/hooks/use-toast';
+import { askQuestionAboutDocsFlow } from '@/ai/flows/rag-flow';
 
 export default function FaqPage() {
+    const { hoaId } = useAuth();
+    const { toast } = useToast();
+    const [query, setQuery] = useState('');
+    const [answer, setAnswer] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleSearch = async () => {
+        if (!query || !hoaId) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Please enter a question.' });
+            return;
+        }
+        setIsLoading(true);
+        setAnswer('');
+        try {
+            const result = await askQuestionAboutDocsFlow({ hoaId, query });
+            setAnswer(result);
+        } catch (error: any) {
+            console.error("Error asking question:", error);
+            toast({ variant: 'destructive', title: 'Error', description: error.message || 'Failed to get an answer.' });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
   return (
     <div className="space-y-8">
        <div>
         <h1 className="text-3xl font-bold font-headline">Frequently Asked Questions</h1>
-        <p className="text-muted-foreground">Find answers to common questions. Can't find what you're looking for? Try the search.</p>
+        <p className="text-muted-foreground">Have a question? Ask our AI assistant. It has access to all public and resident-visible HOA documents.</p>
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-        <Input placeholder="Ask a question..." className="pl-10 text-lg py-6" />
+      <div className="flex w-full max-w-2xl items-center space-x-2">
+        <div className="relative flex-grow">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <Input 
+                placeholder="Ask a question about bylaws, community rules, etc..." 
+                className="pl-10 text-base py-6"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            />
+        </div>
+        <Button size="lg" onClick={handleSearch} disabled={isLoading}>
+            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+            Ask AI
+        </Button>
       </div>
 
-      <Card className="shadow-md">
-        <CardHeader>
-            <CardTitle className="font-headline">Common Questions</CardTitle>
-        </CardHeader>
-        <CardContent>
-            <Accordion type="single" collapsible className="w-full">
-                {faqs.map((faq, index) => (
-                <AccordionItem value={`item-${index}`} key={index}>
-                    <AccordionTrigger className="text-left">{faq.question}</AccordionTrigger>
-                    <AccordionContent className="text-base">{faq.answer}</AccordionContent>
-                </AccordionItem>
-                ))}
-            </Accordion>
-        </CardContent>
-      </Card>
+        {isLoading && (
+             <Card className="shadow-md">
+                <CardHeader>
+                    <CardTitle className="font-headline">Answer</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="h-4 bg-muted rounded w-3/4 animate-pulse"></div>
+                    <div className="h-4 bg-muted rounded w-full animate-pulse"></div>
+                    <div className="h-4 bg-muted rounded w-full animate-pulse"></div>
+                    <div className="h-4 bg-muted rounded w-1/2 animate-pulse"></div>
+                </CardContent>
+            </Card>
+        )}
+        
+        {answer && (
+             <Card className="shadow-md">
+                <CardHeader>
+                    <CardTitle className="font-headline">Answer</CardTitle>
+                </CardHeader>
+                <CardContent>
+                   <div className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: answer.replace(/\n/g, '<br />') }} />
+                </CardContent>
+            </Card>
+        )}
     </div>
   );
 }
-
-// Dummy Card component to resolve compilation error
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
