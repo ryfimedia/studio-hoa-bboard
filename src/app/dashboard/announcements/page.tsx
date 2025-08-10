@@ -5,8 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { PlusCircle, Search } from 'lucide-react';
+import { Mail, PlusCircle, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { useAuth } from '@/context/auth-context';
+import { useToast } from '@/hooks/use-toast';
+import { sendTestAnnouncementEmailFlow } from '@/ai/flows/announcements-flow';
 
 const announcements = [
   { id: 'AN-001', title: 'Pool Maintenance Closure', audience: 'Residents', date: '2024-07-28', status: 'Sent' },
@@ -16,6 +19,22 @@ const announcements = [
 ];
 
 export default function AnnouncementsPage() {
+  const { user, hoaId, role } = useAuth();
+  const { toast } = useToast();
+
+  const handleSendTestEmail = async () => {
+    if (!user?.email || !hoaId) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Could not send test email. User or HOA not found.' });
+      return;
+    }
+    const { success, message } = await sendTestAnnouncementEmailFlow({ to: user.email, hoaId });
+    if (success) {
+      toast({ title: 'Success', description: message });
+    } else {
+      toast({ variant: 'destructive', title: 'Error', description: message });
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
@@ -23,10 +42,18 @@ export default function AnnouncementsPage() {
           <h1 className="text-3xl font-bold font-headline">Announcements</h1>
           <p className="text-muted-foreground">Create, schedule, and view community announcements.</p>
         </div>
-        <Button>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          New Announcement
-        </Button>
+        <div className="flex gap-2">
+           {(role === 'board' || role === 'owner') && (
+            <Button variant="outline" onClick={handleSendTestEmail}>
+              <Mail className="mr-2 h-4 w-4" />
+              Send Test Email
+            </Button>
+          )}
+          <Button>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            New Announcement
+          </Button>
+        </div>
       </div>
 
        <div className="relative">

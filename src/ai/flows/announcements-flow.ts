@@ -9,6 +9,7 @@ import {
   where,
   getDocs,
   doc,
+  getDoc,
   addDoc,
   updateDoc,
   serverTimestamp,
@@ -17,8 +18,10 @@ import {
 import {db} from '@/lib/firebase-admin';
 import {
   Announcement,
+  HOA,
   UserProfile,
 } from '@/lib/types';
+import { sendEmail } from '@/lib/email';
 
 const CreateAnnouncementInputSchema = z.object({
   hoaId: z.string(),
@@ -96,6 +99,12 @@ export const dispatchAnnouncementFlow = ai.defineFlow(
             return { success: false, message: 'Announcement already sent.' };
         }
         
+        // Fetch HOA details for email branding
+        const hoaRef = doc(db, 'hoas', announcement.hoaId);
+        const hoaSnap = await hoaRef.get();
+        const hoaData = hoaSnap.exists() ? hoaSnap.data() as HOA : { name: 'Your Community' };
+
+
         if (announcement.audience === 'public') {
              await updateDoc(announcementRef, {
                 sent: true,
@@ -120,13 +129,25 @@ export const dispatchAnnouncementFlow = ai.defineFlow(
 
         const deliveriesRef = collection(announcementRef, 'deliveries');
         for (const user of recipients) {
-            await addDoc(deliveriesRef, { 
+            const deliveryRef = await addDoc(deliveriesRef, { 
                 uid: user.uid,
-                status: 'queued', // Placeholder for email sending status
-             });
-            // TODO: Integrate with SendGrid to send email to user.email
-            // For now, we'll just log it.
-            console.log(`Sending email for announcement ${announcementId} to ${user.email}`);
+                status: 'queued',
+                createdAt: serverTimestamp()
+            });
+
+            try {
+                await sendEmail({
+                    to: user.email,
+                    subject: `${hoaData.name}: ${announcement.title}`,
+                    body: announcement.body,
+                    hoaName: hoaData.name,
+                    ctaUrl: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard/announcements/${announcementId}`
+                });
+                await updateDoc(deliveryRef, { status: 'sent' });
+            } catch (error) {
+                console.error(`Failed to send email to ${user.email} for announcement ${announcementId}`, error);
+                await updateDoc(deliveryRef, { status: 'failed' });
+            }
         }
 
         await updateDoc(announcementRef, {
@@ -165,3 +186,33 @@ export const processScheduledAnnouncementsFlow = ai.defineFlow(
         return { dispatched: dispatchedCount };
     }
 );
+
+const SendTestEmailInputSchema = z.object({
+  to: z.string().email(),
+  hoaId: z.string(),
+});
+
+export const sendTestAnnouncementEmailFlow = ai.defineFlow({
+    name: 'sendTestAnnouncementEmailFlow',
+    inputSchema: SendTestEmailInputSchema,
+    outputSchema: z.object({ success: z.boolean(), message: z.string() }),
+}, async ({ to, hoaId }) => {
+
+    const hoaRef = doc(db, 'hoas', hoaId);
+    const hoaSnap = await hoaRef.get();
+    const hoaData = hoaSnap.exists() ? hoaSnap.data() as HOA : { name: 'Test HOA' };
+    
+    try {
+        await sendEmail({
+            to,
+            subject: `[TEST] ${hoaData.name}: Sample Announcement`,
+            body: `<p>This is a test email to verify your SendGrid configuration.</p><p>The announcement content would appear here.</p>`,
+            hoaName: hoaData.name,
+            ctaUrl: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard/announcements`
+        });
+        return { success: true, message: `Test email sent successfully to ${to}.`};
+    } catch (error) {
+        console.error('Failed to send test email', error);
+        return { success: false, message: 'Failed to send test email. Check server logs.' };
+    }
+});
