@@ -1,3 +1,4 @@
+
 import { Timestamp } from "firebase/firestore";
 
 export interface HOA {
@@ -9,6 +10,7 @@ export interface HOA {
   createdBy: string; // uid
   seats: number;
   plan: 'starter' | 'growth' | 'enterprise';
+  slug?: string;
 }
 
 export interface UserProfile {
@@ -43,10 +45,11 @@ export interface Document {
   uploadedAt: Timestamp;
   uploadedBy: string; // uid
   tags: string[];
+  visibility?: 'residents' | 'board';
 }
 
 export interface Invite {
-  id: string;
+  id:string;
   hoaId: string;
   email: string;
   role: 'resident' | 'board';

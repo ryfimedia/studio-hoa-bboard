@@ -55,6 +55,7 @@ export default function HoaSettingsPage() {
             await updateDoc(hoaRef, {
                 name: hoaData.name,
                 address: hoaData.address,
+                domain: hoaData.domain,
             });
             toast({ title: 'Success', description: 'HOA settings saved.' });
         } catch (error) {
@@ -138,6 +139,15 @@ export default function HoaSettingsPage() {
                                 <div className="space-y-2">
                                     <Label htmlFor="address">Address</Label>
                                     <Input id="address" value={hoaData.address || ''} onChange={(e) => setHoaData({ ...hoaData, address: e.target.value })} readOnly={!isOwner}/>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="domain">Public Page Slug</Label>
+                                    <Input id="domain" value={hoaData.domain || ''} onChange={(e) => setHoaData({ ...hoaData, domain: e.target.value })} readOnly={!isOwner} placeholder="e.g., sunnyvale-hoa"/>
+                                    {hoaData.domain && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Your public page is available at: <a href={`/h/${hoaData.domain}`} target="_blank" rel="noopener noreferrer" className="underline">{`/h/${hoaData.domain}`}</a>
+                                        </p>
+                                    )}
                                 </div>
                                 {isOwner && <Button type="submit" disabled={isSaving}>{isSaving ? 'Saving...' : 'Save Changes'}</Button>}
                             </form>
