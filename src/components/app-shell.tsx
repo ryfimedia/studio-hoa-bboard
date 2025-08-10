@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -13,6 +14,7 @@ import {
   Settings,
   Users,
   Wrench,
+  Mail,
 } from 'lucide-react';
 
 import {
@@ -33,6 +35,7 @@ import { useAuth } from '@/context/auth-context';
 
 const menuItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/dashboard/announcements', label: 'Announcements', icon: Mail },
   { href: '/dashboard/documents', label: 'Documents', icon: FileText },
   { href: '/dashboard/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/dashboard/maintenance', label: 'Maintenance', icon: Wrench },
@@ -52,6 +55,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!name) return 'U';
     return name.split(' ').map(n => n[0]).join('').substring(0,2).toUpperCase();
   }
+
+  const canManage = role === 'board' || role === 'owner';
 
   return (
     <SidebarProvider>
@@ -82,7 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               </SidebarMenuItem>
             ))}
-             {(role === 'board' || role === 'owner') && (
+             {canManage && (
                 <>
                     <div className="my-2 border-t border-sidebar-border mx-2" />
                     {adminMenuItems.map((item) => (

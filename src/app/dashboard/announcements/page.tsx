@@ -26,6 +26,8 @@ export default function AnnouncementsPage() {
   const [lastVisible, setLastVisible] = useState<DocumentSnapshot | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
+  const canManage = role === 'board' || role === 'owner';
+
   useEffect(() => {
     if (!hoaId) return;
     
@@ -123,18 +125,18 @@ export default function AnnouncementsPage() {
           <h1 className="text-3xl font-bold font-headline">Announcements</h1>
           <p className="text-muted-foreground">Create, schedule, and view community announcements.</p>
         </div>
-        <div className="flex gap-2">
-           {(role === 'board' || role === 'owner') && (
-            <Button variant="outline" onClick={handleSendTestEmail}>
-              <Mail className="mr-2 h-4 w-4" />
-              Send Test Email
+        {canManage && (
+          <div className="flex gap-2">
+              <Button variant="outline" onClick={handleSendTestEmail}>
+                <Mail className="mr-2 h-4 w-4" />
+                Send Test Email
+              </Button>
+            <Button>
+              <PlusCircle className="mr-2 h-4 w-4" />
+              New Announcement
             </Button>
-          )}
-          <Button>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            New Announcement
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
 
        <div className="relative">
@@ -165,7 +167,7 @@ export default function AnnouncementsPage() {
                     return (
                         <TableRow key={ann.id}>
                           <TableCell>
-                            {(role === 'board' || role === 'owner') && (
+                            {canManage && (
                                 <Button variant="ghost" size="icon" onClick={() => togglePin(ann)} title={ann.pinned ? 'Unpin' : 'Pin'}>
                                     {ann.pinned ? <PinOff className="h-4 w-4 text-primary" /> : <Pin className="h-4 w-4" />}
                                 </Button>
@@ -197,4 +199,3 @@ export default function AnnouncementsPage() {
     </div>
   );
 }
-
