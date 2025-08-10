@@ -1,9 +1,16 @@
+
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { getUserFromSession } from '@/app/auth/actions';
 
-const PROTECTED_ROUTES = ['/dashboard', '/admin'];
-const AUTH_ROUTES = ['/login', '/register'];
+// Use the Node.js runtime for this middleware
+export const unstable_allowDynamic = [
+  // This is required for the `firebase-admin` package to work
+  '**/node_modules/firebase-admin/lib/app/credential-internal.js',
+]
+
+const PROTECTED_ROUTES = ['/dashboard', '/admin', '/settings'];
+const AUTH_ROUTES = ['/login', 'register'];
 
 export async function middleware(request: NextRequest) {
   const user = await getUserFromSession();
@@ -13,7 +20,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
-  if (AUTH_ROUTES.includes(pathname) && user) {
+  if (AUTH_ROUTES.some(path => pathname.startsWith(path)) && user) {
      return NextResponse.redirect(new URL('/dashboard', request.url))
   }
 

@@ -108,7 +108,7 @@ export default function UserManagementPage() {
             unSubUsers();
             unSubInvites();
         }
-    }, [hoaId, toast]);
+    }, [hoaId]);
 
     const handleInviteUser = async () => {
         if (!inviteEmail || !hoaId) {
@@ -123,14 +123,15 @@ export default function UserManagementPage() {
 
         try {
             const invitesRef = collection(db, 'invites');
+            // In a real app, you would also send an email with the token.
             await addDoc(invitesRef, {
                 hoaId,
                 email: inviteEmail,
                 role: inviteRole,
                 status: 'pending',
                 createdAt: serverTimestamp(),
-                token: Math.random().toString(36).substring(2), 
-                expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+                token: Math.random().toString(36).substring(2), //
+                expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
             });
 
             toast({ title: 'Success', description: `Invitation sent to ${inviteEmail}.` });
@@ -154,6 +155,7 @@ export default function UserManagementPage() {
 
         try {
             if (userToRemove.status === 'Active') {
+                // This would be a more complex flow, disabling user, not deleting
                 await deleteDoc(doc(db, 'users', userToRemove.uid));
             } else {
                 await deleteDoc(doc(db, 'invites', userToRemove.id));
@@ -171,6 +173,7 @@ export default function UserManagementPage() {
     }
     
     const handleResendInvite = (email: string) => {
+        // In a real app, this would trigger a new email to be sent
         toast({ title: 'Invite Resent', description: `A new invitation email has been sent to ${email}.` });
     }
 
@@ -283,7 +286,7 @@ export default function UserManagementPage() {
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
                 This action cannot be undone. This will permanently remove the user
-                and all of their data from the system.
+                and all of their associated data.
             </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -295,3 +298,5 @@ export default function UserManagementPage() {
     </>
   );
 }
+
+    
