@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   Building2,
   CalendarDays,
@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   MessageCircleQuestion,
+  Users,
   Wrench,
 } from 'lucide-react';
 
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from './ui/button';
+import { useAuth } from '@/context/auth-context';
 
 const menuItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -36,9 +38,18 @@ const menuItems = [
   { href: '/dashboard/faq', label: 'FAQ', icon: MessageCircleQuestion },
 ];
 
+const adminMenuItems = [
+  { href: '/admin/users', label: 'User Management', icon: Users },
+]
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { user, role, hoaId, signOut } = useAuth();
+  
+  const getInitials = (name: string | null | undefined) => {
+    if (!name) return 'U';
+    return name.split(' ').map(n => n[0]).join('').substring(0,2).toUpperCase();
+  }
 
   return (
     <SidebarProvider>
@@ -46,43 +57,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SidebarHeader className="p-4">
           <div className="flex items-center gap-2">
             <Building2 className="w-8 h-8 text-sidebar-primary" />
-            <span className="text-xl font-headline font-semibold text-sidebar-foreground group-data-[collapsible=icon]:hidden">
-              HOA Board
-            </span>
+            <div className="flex flex-col group-data-[collapsible=icon]:hidden">
+                <span className="text-xl font-headline font-semibold text-sidebar-foreground">
+                {hoaId || 'HOA Portal'}
+                </span>
+                {role && <span className="text-xs text-sidebar-primary uppercase tracking-wider">{role}</span>}
+            </div>
           </div>
         </SidebarHeader>
         <SidebarContent>
           <SidebarMenu>
             {menuItems.map((item) => (
               <SidebarMenuItem key={item.href}>
-                <Link href={item.href} legacyBehavior passHref>
+                <Link href={item.href} legacyBehavior={false} passHref>
                   <SidebarMenuButton
-                    asChild
                     isActive={pathname === item.href}
                     tooltip={item.label}
                   >
-                    <Link href={item.href}>
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </Link>
+                    <item.icon />
+                    <span>{item.label}</span>
                   </SidebarMenuButton>
                 </Link>
               </SidebarMenuItem>
             ))}
+             {(role === 'board' || role === 'owner') && (
+                <>
+                    <div className="my-2 border-t border-sidebar-border mx-2" />
+                    {adminMenuItems.map((item) => (
+                    <SidebarMenuItem key={item.href}>
+                        <Link href={item.href} legacyBehavior={false} passHref>
+                        <SidebarMenuButton
+                            isActive={pathname.startsWith(item.href)}
+                            tooltip={item.label}
+                        >
+                            <item.icon />
+                            <span>{item.label}</span>
+                        </SidebarMenuButton>
+                        </Link>
+                    </SidebarMenuItem>
+                    ))}
+                </>
+             )}
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter className="p-4 flex flex-col gap-4">
-           <div className="flex items-center gap-3">
+           {user && <div className="flex items-center gap-3">
               <Avatar>
-                <AvatarImage src="https://placehold.co/40x40" alt="User" data-ai-hint="person" />
-                <AvatarFallback>U</AvatarFallback>
+                {user.photoURL ? <AvatarImage src={user.photoURL} alt={user.displayName || 'User'} /> : null}
+                <AvatarFallback>{getInitials(user.displayName || user.email)}</AvatarFallback>
               </Avatar>
               <div className="flex flex-col group-data-[collapsible=icon]:hidden">
-                  <span className="text-sm font-semibold text-sidebar-foreground">Admin User</span>
-                  <span className="text-xs text-muted-foreground">admin@hoa.com</span>
+                  <span className="text-sm font-semibold text-sidebar-foreground">{user.displayName || 'User'}</span>
+                  <span className="text-xs text-muted-foreground">{user.email}</span>
               </div>
-           </div>
-           <Button variant="ghost" className="w-full justify-start gap-2 p-2" onClick={() => router.push('/')}>
+           </div>}
+           <Button variant="ghost" className="w-full justify-start gap-2 p-2" onClick={signOut}>
             <LogOut />
             <span className="group-data-[collapsible=icon]:hidden">Logout</span>
           </Button>
@@ -91,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <SidebarInset>
         <header className="flex items-center justify-between p-4 border-b md:justify-end">
             <SidebarTrigger className="md:hidden" />
-            {/* Header content like breadcrumbs or user menu can go here */}
+            <div className='font-headline text-lg'>{hoaId}</div>
         </header>
         <main className="p-4 md:p-6 lg:p-8">{children}</main>
       </SidebarInset>

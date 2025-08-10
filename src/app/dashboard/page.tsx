@@ -1,7 +1,9 @@
+'use client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Calendar, CheckCircle, FileWarning, Wrench } from 'lucide-react';
+import { useAuth } from '@/context/auth-context';
 
 const summaryCards = [
     { title: 'Upcoming Events', value: '3', icon: Calendar, color: 'text-blue-500' },
@@ -18,11 +20,12 @@ const recentActivity = [
 ]
 
 export default function DashboardPage() {
+    const { user } = useAuth();
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-3xl font-bold font-headline">Dashboard</h1>
-        <p className="text-muted-foreground">Welcome back, here's a summary of your community.</p>
+        <p className="text-muted-foreground">Welcome back {user?.displayName || user?.email}, here's a summary of your community.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
