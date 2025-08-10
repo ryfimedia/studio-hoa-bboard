@@ -2,6 +2,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { stripe, getStripePriceId } from '@/lib/stripe';
 import { getUserFromSession } from '@/app/auth/actions';
+import { db } from '@/lib/firebase-admin';
 
 export async function POST(req: NextRequest) {
   const user = await getUserFromSession();
@@ -16,16 +17,23 @@ export async function POST(req: NextRequest) {
   }
   
   const priceId = getStripePriceId(plan);
+  
+  const hoaRef = db.collection('hoas').doc(user.hoaId);
+  const hoaDoc = await hoaRef.get();
+  const stripeCustomerId = hoaDoc.data()?.stripeCustomerId;
 
   try {
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       mode: 'subscription',
+      customer: stripeCustomerId, // pre-fill customer if it exists
       line_items: [{
         price: priceId,
         quantity: 1,
       }],
-      client_reference_id: user.hoaId,
+      metadata: {
+        hoaId: user.hoaId,
+      },
       success_url,
       cancel_url,
     });

@@ -9,12 +9,22 @@ import { Mail, PlusCircle, Pin, PinOff, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/hooks/use-toast';
-import { sendTestAnnouncementEmailFlow } from '@/ai/flows/announcements-flow';
+import { sendTestAnnouncementEmailFlow, createAnnouncementFlow } from '@/ai/flows/announcements-flow';
 import { useEffect, useState } from 'react';
 import { collection, query, where, orderBy, getDocs, limit, startAfter, doc, updateDoc, DocumentSnapshot, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Announcement } from '@/lib/types';
 import { format } from 'date-fns';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { CalendarIcon } from 'lucide-react';
+import { Calendar } from '@/components/ui/calendar';
+import { cn } from '@/lib/utils';
+import { Switch } from '@/components/ui/switch';
+
 
 const PAGE_SIZE = 20;
 
@@ -25,6 +35,16 @@ export default function AnnouncementsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [lastVisible, setLastVisible] = useState<DocumentSnapshot | null>(null);
   const [hasMore, setHasMore] = useState(true);
+
+  // New announcement state
+  const [openNewDialog, setOpenNewDialog] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newBody, setNewBody] = useState('');
+  const [newAudience, setNewAudience] = useState<'public' | 'residents' | 'board'>('residents');
+  const [newIsPinned, setNewIsPinned] = useState(false);
+  const [newScheduledAt, setNewScheduledAt] = useState<Date | undefined>(undefined);
+
 
   const canManage = role === 'board' || role === 'owner';
 
@@ -98,12 +118,39 @@ export default function AnnouncementsPage() {
     }
   }
 
+  const handleCreateAnnouncement = async () => {
+    if (!hoaId || !user) return;
+    setIsSubmitting(true);
+    try {
+        await createAnnouncementFlow({
+            hoaId,
+            createdBy: user.uid,
+            title: newTitle,
+            body: newBody,
+            audience: newAudience,
+            pinned: newIsPinned,
+            scheduledAt: newScheduledAt?.toISOString(),
+        });
+        toast({ title: 'Success', description: 'Announcement created.'});
+        setOpenNewDialog(false);
+        // Reset form
+        setNewTitle('');
+        setNewBody('');
+        setNewAudience('residents');
+        setNewIsPinned(false);
+        setNewScheduledAt(undefined);
+    } catch(error: any) {
+        toast({ variant: 'destructive', title: 'Error', description: error.message });
+    }
+    setIsSubmitting(false);
+  }
+
   const getStatus = (ann: Announcement): { text: string; variant: "default" | "secondary" | "outline", className?: string } => {
     if (ann.sent) {
         return { text: 'Sent', variant: 'default', className: 'bg-green-500' };
     }
     if (ann.scheduledAt && ann.scheduledAt > new Date()) {
-        return { text: 'Scheduled', variant: 'secondary' };
+        return { text: `Scheduled ${format(ann.scheduledAt, 'PPp')}`, variant: 'secondary' };
     }
     return { text: 'Draft', variant: 'outline' };
   };
@@ -135,10 +182,82 @@ export default function AnnouncementsPage() {
                 <Mail className="mr-2 h-4 w-4" />
                 Send Test Email
               </Button>
-            <Button>
-              <PlusCircle className="mr-2 h-4 w-4" />
-              New Announcement
-            </Button>
+            <Dialog open={openNewDialog} onOpenChange={setOpenNewDialog}>
+                <DialogTrigger asChild>
+                    <Button>
+                        <PlusCircle className="mr-2 h-4 w-4" />
+                        New Announcement
+                    </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[625px]">
+                    <DialogHeader>
+                        <DialogTitle>New Announcement</DialogTitle>
+                        <DialogDescription>
+                            Compose a new message for your community. It can be sent immediately or scheduled for a later time.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="title">Title</Label>
+                            <Input id="title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="body">Body</Label>
+                            <Textarea id="body" value={newBody} onChange={(e) => setNewBody(e.target.value)} rows={8} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="audience">Audience</Label>
+                                <Select value={newAudience} onValueChange={(v: any) => setNewAudience(v)}>
+                                    <SelectTrigger id="audience">
+                                        <SelectValue placeholder="Select audience" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="residents">Residents Only</SelectItem>
+                                        <SelectItem value="board">Board Only</SelectItem>
+                                        <SelectItem value="public">Public</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-2">
+                               <Label htmlFor="schedule">Schedule</Label>
+                                <Popover>
+                                    <PopoverTrigger asChild>
+                                    <Button
+                                        variant={"outline"}
+                                        className={cn(
+                                        "w-full justify-start text-left font-normal",
+                                        !newScheduledAt && "text-muted-foreground"
+                                        )}
+                                    >
+                                        <CalendarIcon className="mr-2 h-4 w-4" />
+                                        {newScheduledAt ? format(newScheduledAt, "PPP") : <span>Pick a date</span>}
+                                    </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0">
+                                    <Calendar
+                                        mode="single"
+                                        selected={newScheduledAt}
+                                        onSelect={setNewScheduledAt}
+                                        initialFocus
+                                    />
+                                    </PopoverContent>
+                                </Popover>
+                            </div>
+                        </div>
+                         <div className="flex items-center space-x-2">
+                            <Switch id="pinned" checked={newIsPinned} onCheckedChange={setNewIsPinned} />
+                            <Label htmlFor="pinned">Pin this announcement</Label>
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setOpenNewDialog(false)}>Cancel</Button>
+                        <Button onClick={handleCreateAnnouncement} disabled={isSubmitting}>
+                            {isSubmitting ? 'Submitting...' : 'Create Announcement'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
           </div>
         )}
       </div>

@@ -1,13 +1,15 @@
+
 'use client';
 
 import { createContext, useContext, ReactNode, useState, useEffect } from 'react';
-import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { onAuthStateChanged, User, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, getIdTokenResult } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { doc, getDoc, setDoc, addDoc, collection, Timestamp, serverTimestamp } from 'firebase/firestore';
 import { createSessionCookie, signOut as signOutAction } from '@/app/auth/actions';
 import { useRouter } from 'next/navigation';
 import { getSeatsForPlan } from '@/lib/stripe';
 import { trackEvent } from '@/lib/analytics';
+import { stripe } from '@/lib/stripe';
 
 
 interface AuthContextType {
@@ -41,12 +43,18 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
       if (user) {
         setUser(user);
         
-        const idTokenResult = await user.getIdTokenResult(true); // Force refresh
+        const idTokenResult = await getIdTokenResult(user, true); // Force refresh
         const userRole = idTokenResult.claims.role || null;
         let userHoaId = idTokenResult.claims.hoaId || null;
 
         if (!userHoaId && userRole === 'owner') {
              // This is a new owner, create an HOA for them.
+            const stripeCustomer = await stripe.customers.create({
+                email: user.email!,
+                name: user.displayName || user.email!,
+                metadata: { uid: user.uid }
+            });
+
             const newHoaRef = await addDoc(collection(db, 'hoas'), {
                 name: `${user.displayName || user.email?.split('@')[0]}'s HOA`,
                 createdAt: serverTimestamp(),
@@ -54,6 +62,7 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
                 plan: 'starter',
                 seats: getSeatsForPlan('starter'),
                 stripeSubscriptionStatus: 'incomplete',
+                stripeCustomerId: stripeCustomer.id,
             });
             userHoaId = newHoaRef.id;
             

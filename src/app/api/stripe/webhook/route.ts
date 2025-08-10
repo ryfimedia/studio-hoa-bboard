@@ -25,12 +25,12 @@ export async function POST(req: NextRequest) {
     switch (event.type) {
       case 'checkout.session.completed':
         const session = event.data.object as Stripe.Checkout.Session;
-        if (session.mode === 'subscription' && session.client_reference_id) {
-          const hoaId = session.client_reference_id;
+        if (session.mode === 'subscription' && session.metadata?.hoaId) {
+          const hoaId = session.metadata.hoaId;
           const stripeCustomerId = session.customer as string;
           const stripeSubscriptionId = session.subscription as string;
           
-          const lineItem = session.line_items?.data[0];
+          const lineItem = (await stripe.checkout.sessions.listLineItems(session.id)).data[0];
           if (!lineItem || !lineItem.price) {
              throw new Error('Could not find price in checkout session');
           }
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
         break;
 
       default:
-        console.warn(`Unhandled event type: ${event.type}`);
+        // console.warn(`Unhandled event type: ${event.type}`);
     }
   } catch (error) {
     console.error('Webhook handler error:', error);
