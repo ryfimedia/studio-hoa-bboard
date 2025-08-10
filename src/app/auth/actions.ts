@@ -1,3 +1,4 @@
+
 'use server';
 
 import { auth, db } from '@/lib/firebase-admin';
@@ -70,6 +71,11 @@ export async function signOut() {
 }
 
 export async function createSessionCookie(idToken: string) {
+    // Prevent crash if admin SDK is not initialized
+    if (!auth || typeof auth.createSessionCookie !== 'function') {
+        console.warn('Firebase Admin not initialized. Skipping session cookie creation.');
+        return;
+    }
     const expiresIn = 60 * 60 * 24 * 5 * 1000; // 5 days
     const sessionCookie = await auth.createSessionCookie(idToken, { expiresIn });
     cookies().set('session', sessionCookie, { maxAge: expiresIn, httpOnly: true, secure: true });
@@ -81,6 +87,10 @@ export async function getUserFromSession() {
         return null;
     }
     try {
+        // Prevent crash if admin SDK is not initialized
+        if (!auth || typeof auth.verifySessionCookie !== 'function') {
+            return null;
+        }
         const decodedClaims = await auth.verifySessionCookie(sessionCookie, true);
         return decodedClaims;
     } catch (error) {
