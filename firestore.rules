@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+  
+    function isOwnerOrBoard(hoaId) {
+      let userRole = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      let userHoaId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hoaId;
+      return request.auth != null && (userRole == 'owner' || userRole == 'board') && userHoaId == hoaId;
+    }
+    
+    function isSignedIn(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{userId} {
+      allow read, create: if isSignedIn(userId);
+      allow update: if (isSignedIn(userId) && request.resource.data.role == resource.data.role && request.resource.data.hoaId == resource.data.hoaId) ||
+                       (isOwnerOrBoard(resource.data.hoaId));
+      allow delete: if isOwnerOrBoard(get(/databases/$(database)/documents/users/$(userId)).data.hoaId);
+    }
+    
+    match /hoas/{hoaId} {
+        allow get: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hoaId == hoaId;
+        allow list, create, update, delete: if isOwnerOrBoard(hoaId);
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if resource.data.audience == 'public' || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hoaId == resource.data.hoaId;
+      allow create, update, delete: if isOwnerOrBoard(request.resource.data.hoaId);
+    }
+
+    match /documents/{documentId} {
+      allow read: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hoaId == resource.data.hoaId;
+      allow create, update, delete: if isOwnerOrBoard(request.resource.data.hoaId);
+    }
+
+    match /invites/{inviteId} {
+      // Anyone with a valid token can read/update (redeem). Only board/owner can create/delete.
+      allow read, update: if request.auth == null || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hoaId == resource.data.hoaId;
+      allow create, delete: if isOwnerOrBoard(request.resource.data.hoaId);
+    }
+
+    match /requests/{requestId} {
+      // Maintenance Requests
+      function userHoaId() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hoaId;
+      }
+      
+      allow create: if userHoaId() == request.resource.data.hoaId;
+      allow read, update: if userHoaId() == resource.data.hoaId;
+      allow delete: if userHoaId() == resource.data.hoaId && 
+                      (resource.data.createdBy == request.auth.uid || isOwnerOrBoard(resource.data.hoaId));
+    }
+  }
+}
