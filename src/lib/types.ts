@@ -42,10 +42,12 @@ export interface Document {
   hoaId: string;
   title: string;
   filePath: string; // Path in Firebase Storage
+  fileType: string;
+  fileSize: number;
   uploadedAt: Timestamp;
   uploadedBy: string; // uid
   tags: string[];
-  visibility?: 'residents' | 'board';
+  visibility: 'residents' | 'board';
 }
 
 export interface Invite {
@@ -70,3 +72,5 @@ export interface MaintenanceRequest {
   photos: string[]; // URLs to photos in Firebase Storage
   assignedTo?: string; // uid of a board member
 }
+
+    
