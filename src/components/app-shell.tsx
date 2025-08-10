@@ -33,7 +33,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from './ui/button';
-import { useAuth } from '@/context/auth-context';
+import { AuthProvider, useAuth } from '@/context/auth-context';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 const menuItems = [
@@ -51,7 +51,7 @@ const adminMenuItems = [
   { href: '/settings/hoa', label: 'HOA Settings', icon: Settings },
 ]
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShellContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, role, hoaId, signOut } = useAuth();
   
@@ -150,4 +150,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </SidebarInset>
     </SidebarProvider>
   );
+}
+
+export function AppShell({ children, user }: { children: React.ReactNode, user: any }) {
+    return (
+        <AuthProvider user={user}>
+            <AppShellContent>{children}</AppShellContent>
+        </AuthProvider>
+    )
 }

@@ -85,7 +85,9 @@ export function AuthProvider({ children, user: serverUser }: AuthProviderProps) 
 
         // Create session cookie
         const idToken = await user.getIdToken();
-        await createSessionCookie(idToken);
+        if (idToken) {
+          await createSessionCookie(idToken);
+        }
 
       } else {
         setUser(null);
